@@ -7,9 +7,12 @@
 //   POST /api/life/save {id?, title, date, tags, body, draft, place, rights, public}
 // 草稿和不公开的文章只有作者自己能看，园主也看不到
 //   POST /api/life/delete {id}
+//   POST /api/life/image                传图片，GET /api/life/level 自己的会员等级和每篇能放几张图
+//   GET  /api/life/members、POST /api/life/member {name, level}   园主开通会员（images.js）
 // 评论的接口 /api/life/comments… 在 comments.js
 import { ApiError, sha256 } from './accounts.js';
 import { commentsRoute } from './comments.js';
+import { memberLevel, IMAGE_LIMIT, checkImages, linkImages, dropImages, listMembers, setMember } from './images.js';
 
 const TITLE_MAX = 100;
 const TAGS_MAX = 100;
@@ -74,7 +77,11 @@ async function mine(env, user, admin) {
   ]);
   // 发布过文章却不在地图上，说明作者取消过，页面上不要替他勾回来
   const published = posts.results.some(post => !isPrivate(post) && post.author_id === user.id);
-  return { name: user.name, list: posts.results, wroteToday: !!spent, placeOff: published && !place };
+  const level = await memberLevel(env, user, admin);
+  return {
+    name: user.name, list: posts.results, wroteToday: !!spent, placeOff: published && !place,
+    level, imageLimit: IMAGE_LIMIT[level], admin,
+  };
 }
 
 async function read(env, id, user, admin) {
@@ -126,7 +133,7 @@ async function save(env, body, user, admin, cf) {
   if (date > beijingDate(1)) throw new ApiError(400, '日期不能是将来');
 
   const old = body.id
-    ? await env.DB.prepare('SELECT id, author_id, draft, counted, rights, hidden FROM posts WHERE id = ?').bind(body.id).first()
+    ? await env.DB.prepare('SELECT id, author_id, draft, counted, rights, hidden, body FROM posts WHERE id = ?').bind(body.id).first()
     : null;
   if (body.id && (!old || (isPrivate(old) && !ownPost(old, user, admin)))) throw new ApiError(404, '这篇文章不存在');
   if (old && !canEdit(old, user, admin)) throw new ApiError(403, '这篇文章不是你写的');
@@ -135,6 +142,8 @@ async function save(env, body, user, admin, cf) {
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM posts WHERE author_id = ? AND draft = 1').bind(user.id).first();
     if (n >= DRAFTS_MAX) throw new ApiError(400, `草稿最多存 ${DRAFTS_MAX} 篇，先发布或删掉一些`);
   }
+
+  checkImages(await memberLevel(env, user, admin), old ? old.body : '', text);
 
   const counted = old ? old.counted : 0;
   if (!draft && !counted) {
@@ -158,6 +167,7 @@ async function save(env, body, user, admin, cf) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
     ).bind(title, text, tags, date, draft, nowCounted, rights, hidden, user.id, now, now).first();
 
+  await linkImages(env, 'post', row.id, text);
   // 不公开的文章不碰地图上的位置
   if (!draft && !hidden && (!old || ownPost(old, user, admin))) await updatePlace(env, user, body.place, cf);
   return { id: row.id, counted: nowCounted };
@@ -172,6 +182,7 @@ async function remove(env, id, user, admin) {
     env.DB.prepare('DELETE FROM comments WHERE post_id = ?').bind(id),
     env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(id),
   ]);
+  await dropImages(env, 'post', Number(id));
   return { ok: true };
 }
 
@@ -217,6 +228,16 @@ export async function lifeRoute(env, key, url, body, user, cf) {
     case 'POST /api/life/delete':
       needWriter();
       return remove(env, body.id, user, admin);
+    case 'GET /api/life/level': {
+      const level = await memberLevel(env, user, admin);
+      return { level, imageLimit: IMAGE_LIMIT[level] };
+    }
+    case 'GET /api/life/members':
+      if (!admin) throw new ApiError(403, '只有园主能管理会员');
+      return listMembers(env);
+    case 'POST /api/life/member':
+      if (!admin) throw new ApiError(403, '只有园主能管理会员');
+      return setMember(env, body);
   }
   throw new ApiError(404, '接口不存在');
 }

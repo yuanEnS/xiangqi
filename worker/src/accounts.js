@@ -8,9 +8,10 @@
 //   POST /api/login/email/verify {email, code}                GET  /api/rank?game=xiangqi
 import ratingModule from '../../server/rating.js';
 import googleModule from '../../server/google-token.js';
-import { OWNER_NAME, lifeRoute } from './life.js';
+import { OWNER_NAME, lifeRoute, isAdmin } from './life.js';
 import { gardenRoute, deleteGardens } from './garden.js';
 import { forgetCommenter } from './comments.js';
+import { uploadImage, dropUserImages } from './images.js';
 
 const { START, ratingDelta } = ratingModule;
 const { verifyGoogleToken } = googleModule;
@@ -270,6 +271,7 @@ async function rename(env, user, body) {
 }
 
 async function removeAccount(env, user) {
+  await dropUserImages(env, user.id);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
     env.DB.prepare('DELETE FROM ratings WHERE user_id = ?').bind(user.id),
@@ -305,13 +307,19 @@ async function route(request, env, url) {
   const ip = request.headers.get('CF-Connecting-IP') || 'local';
   const key = `${request.method} ${url.pathname}`;
   const token = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
-  const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+  // 传图片的请求体是图片本身，不是 JSON
+  const upload = key === 'POST /api/life/image';
+  const body = request.method === 'POST' && !upload ? await request.json().catch(() => ({})) : {};
   const current = await findUser(env, token);
   const signedIn = () => {
     if (!current) throw new ApiError(401, '请先登录');
     return current;
   };
 
+  if (upload) {
+    const user = signedIn();
+    return uploadImage(request, env, user, await isAdmin(env, user));
+  }
   if (url.pathname.startsWith('/api/life/')) return lifeRoute(env, key, url, body, current, request.cf);
   if (url.pathname.startsWith('/api/garden/')) return gardenRoute(env, key, url, body, current);
 

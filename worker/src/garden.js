@@ -16,6 +16,7 @@
 //   GET  /api/garden/geo?q=地名             搜城市或地点，给旅行地图用（转发 OpenStreetMap Nominatim）
 import { setReminder } from './dates.js';
 import { cycleData, cycleRoute } from './cycle.js';
+import { memberLevel, checkImages, linkImages, dropImages } from './images.js';
 import { ApiError, overLimit } from './accounts.js';
 import { isAdmin, validDate } from './life.js';
 
@@ -262,6 +263,11 @@ async function saveItem(env, body, user) {
   const dateType = garden.kind === 'dates' && body.date_type === 'birthday' ? 'birthday' : 'anniversary';
   const lunar = garden.kind === 'dates' && body.lunar ? 1 : 0;
   const now = Date.now();
+  // 图片张数按保存的人的会员等级算
+  const old = body.id
+    ? await env.DB.prepare('SELECT body FROM garden_items WHERE id = ? AND garden_id = ?').bind(body.id, garden.id).first()
+    : null;
+  checkImages(await memberLevel(env, user, await isAdmin(env, user)), old ? old.body : '', note);
 
   let row;
   if (body.id) {
@@ -278,6 +284,7 @@ async function saveItem(env, body, user) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
     ).bind(garden.id, user.id, title, note, date, lat, lon, done, dateType, lunar, now, now).first();
   }
+  await linkImages(env, 'item', row.id, note);
   await touch(env, garden.id);
   return { id: row.id };
 }
@@ -293,6 +300,7 @@ async function removeItem(env, id, user) {
     env.DB.prepare('DELETE FROM date_reminders WHERE item_id = ?').bind(id),
     env.DB.prepare('DELETE FROM garden_items WHERE id = ?').bind(id),
   ]);
+  await dropImages(env, 'item', Number(id));
   await touch(env, item.garden_id);
   return { ok: true };
 }

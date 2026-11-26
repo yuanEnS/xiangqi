@@ -7,6 +7,7 @@ import { connectUser, handleApi, recordResult } from './accounts.js';
 import { lifeSitemap, apiRobots } from './seo.js';
 import { searchPage } from './search.js';
 import { litePage } from './lite.js';
+import { serveImage, cleanImages } from './images.js';
 
 const { Lobby } = lobbyModule;
 
@@ -83,6 +84,8 @@ export default {
   // 每天北京时间早上 8 点（wrangler.toml 的 crons）：发纪念日、生日的邮件提醒
   async scheduled(event, env, ctx) {
     ctx.waitUntil(runReminders(env).then(sent => console.log(`发了 ${sent.length} 封纪念日提醒`)));
+    // 顺便清理没用上的图片
+    ctx.waitUntil(cleanImages(env).then(n => console.log(`删了 ${n} 张没用上的图片`)));
   },
 
   async fetch(request, env) {
@@ -91,6 +94,12 @@ export default {
     if (url.pathname === '/api/test/reminders' && env.EMAIL_TEST_MODE === '1' && request.method === 'POST') {
       const { today } = await request.json().catch(() => ({}));
       return Response.json({ sent: await runReminders(env, today) });
+    }
+    if (url.pathname.startsWith('/img/') && request.method === 'GET') return serveImage(env, url.pathname.slice(5));
+    // 本地测试：马上清理没用上的图片（now 可以指定成一天以后）
+    if (url.pathname === '/api/test/images' && env.EMAIL_TEST_MODE === '1' && request.method === 'POST') {
+      const { now } = await request.json().catch(() => ({}));
+      return Response.json({ removed: await cleanImages(env, now) });
     }
     if (url.pathname.startsWith('/api/')) {
       // 接口返回的 JSON 不要进搜索结果

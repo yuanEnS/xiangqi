@@ -19,6 +19,12 @@ binding = "DB"
 database_name = "gamesyuan"
 database_id = "1486a587-ad5a-43d0-9dfc-400f7b7aaad6"
 
+# 生活园上传的图片（src/images.js）。第一次部署前先在 Cloudflare 后台开通 R2，再建桶：
+# npx wrangler r2 bucket create yuanens-images
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "yuanens-images"
+
 # GOOGLE_CLIENT_ID 留空时不显示 Google 登录（它是公开信息，可以写在这里）。
 # 邮箱登录要配置 Resend 密钥（不要写在这里）：npx wrangler secret put RESEND_API_KEY
 [vars]
