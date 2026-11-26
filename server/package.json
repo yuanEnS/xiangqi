@@ -13,6 +13,7 @@
     "test:life": "node test-life.js",
     "test:garden": "node test-garden.js",
     "test:board": "node test-board-games.js",
+    "test:chess": "node test-chess.js",
     "test:comments": "node test-comments.js",
     "test:dates": "node test-dates.js",
     "test:cycle": "node test-cycle.js"

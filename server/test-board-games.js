@@ -209,7 +209,7 @@ function check(cond, label) {
 {
   const site = path.join(__dirname, '..', '..', 'yuanEnS.github.io', 'games', 'rules');
   if (fs.existsSync(site)) {
-    for (const name of ['othello.js', 'connect4.js', 'jungle.js', 'chengyu.js', 'chengyu-words.js']) {
+    for (const name of ['othello.js', 'connect4.js', 'jungle.js', 'chengyu.js', 'chengyu-words.js', 'chess.js', 'chess-engine.js']) {
       const same = fs.readFileSync(path.join(__dirname, 'rules', name), 'utf8') === fs.readFileSync(path.join(site, name), 'utf8');
       check(same, `网站上的 ${name} 和服务器一致（不一致就运行 node tools/copy-rules.js）`);
     }

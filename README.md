@@ -226,14 +226,17 @@ npm start
 
 ## 网页上的其他小游戏
 
-`yuanens.com` 上还有九个网页小游戏，都是普通网页，放在首页仓库 `yuanEnS.github.io` 里，不经过 `web/build.js`：
+`yuanens.com` 上还有十个网页小游戏，都是普通网页，放在首页仓库 `yuanEnS.github.io` 里，不经过 `web/build.js`：
 
 - 两人对弈，可以人机（三档难度）、双人、联网：黑白棋 `/heibai/`、四子连珠 `/sizi/`、斗兽棋 `/doushou/`；
+- 国际象棋 `/guoxiang/`：人机（入门、业余、高手、大师、特级大师五档）和双人，没有联网；规则详解在 `/guoxiang/rules.html`。
 - 单人：华容道 `/huarong/`、数独 `/shudu/`、扫雷 `/saolei/`、24 点 `/24dian/`、诗词填字 `/shici/`、成语接龙 `/chengyu/`。
+
+国际象棋的规则 `server/rules/chess.js`（易位、过路兵、升变、将死、逼和、三次重复、五十步、子力不足，还有记谱）和电脑 `server/rules/chess-engine.js` 也在这里，同样用 `node tools/copy-rules.js` 复制到首页仓库的 `games/rules/`。电脑在 Web Worker 里按时间迭代加深（0x88 棋盘、置换表、空着裁剪、LMR、静态搜索、开局库），超过时限 1.5 秒没回话页面就停掉它，用它已经算出的走法；浏览器没有 Worker 时在页面里少算一会儿。改了引擎要把 `guoxiang/index.html` 里 `ENGINE_URL` 的 `?v=` 加一。自测：`node server/test-chess.js`（规则、perft 对照标准数值、规则和电脑走法逐个比对、杀棋、限时），对战：`node server/test-chess.js match 4 3 10`（特级大师对大师 10 盘）、`node server/test-chess.js ladder 10`（相邻两档各下 10 盘）。
 
 三个对弈棋的规则在本仓库 `server/rules/`（othello.js、connect4.js、jungle.js），服务器（`server/lobby.js`）用它检查每一步，网页用同一份显示和计算。改了规则后运行 `node tools/copy-rules.js` 复制到首页仓库的 `games/rules/`，再部署 Worker。快速匹配同样计积分（`worker/src/accounts.js` 的 `GAMES`），不用改数据库。自测：`cd server && npm run test:board`（规则、联网房间，以及两边的规则文件是否一致）。
 
-共用的页面代码在首页仓库 `games/kit/`：规则说明弹窗、「人机 / 双人 / 联网」流程、每日一题的随机种子，还有黑白屏模式：墨水屏或在象棋里选过「黑白」主题时自动打开，每个游戏标题栏也有「黑白」开关。
+共用的页面代码在首页仓库 `games/kit/`：规则说明弹窗、「人机 / 双人 / 联网」流程（`Kit.duel`，可以自定难度档数、不要联网、让电脑异步出棋，国际象棋用到这几项）、每日一题的随机种子，还有黑白屏模式：墨水屏或在象棋里选过「黑白」主题时自动打开，每个游戏标题栏也有「黑白」开关。
 
 ## 生活园
 
