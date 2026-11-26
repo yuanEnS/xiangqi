@@ -2,7 +2,7 @@
 // 还能修改、删除别人已发布的文章，用来处理不合适的内容。
 //   GET  /api/life/posts?author=昵称     已发布文章列表，不带 author 是所有人的
 //   GET  /api/life/post?id=1            一篇文章和前后篇（草稿只有作者能看）
-//   GET  /api/life/map                  地图：各地作者数，和随机挑出的作者
+//   GET  /api/life/map                  地图：各地作者数，和随机挑出的作者（带最近几篇文章）
 //   GET  /api/life/mine                 自己的全部文章，含草稿，和今天的发布名额
 //   POST /api/life/save {id?, title, date, tags, body, draft, place, rights, public}
 // 草稿和不公开的文章只有作者自己能看，园主也看不到
@@ -20,6 +20,7 @@ const BODY_MAX = 100000;
 const LIST_MAX = 1000;
 const DRAFTS_MAX = 20;
 const BUBBLES_MAX = 30;
+const BUBBLE_POSTS = 12; // 气泡里随机挑的文章，从每位作者最近的这么多篇里挑
 const CELLS_MAX = 5000;
 const DAY = 86400000;
 const BEIJING = 8 * 3600000; // 「一天」按北京时间算
@@ -194,14 +195,26 @@ async function map(env) {
        WHERE ${HAS_POST} GROUP BY l.lat, l.lon LIMIT ?`
     ).bind(CELLS_MAX).all(),
     env.DB.prepare(
-      `SELECT u.name AS author, l.lat, l.lon, l.country, p.id, p.title FROM life_places l
+      `SELECT l.user_id, u.name AS author, l.lat, l.lon, l.country, p.id, p.title FROM life_places l
        JOIN users u ON u.id = l.user_id
        JOIN posts p ON p.id = (SELECT id FROM posts p WHERE author_id = l.user_id AND ${VISIBLE}
                                ORDER BY date DESC, id DESC LIMIT 1)
        ORDER BY RANDOM() LIMIT ?`
     ).bind(BUBBLES_MAX).all(),
   ]);
-  return { cells: cells.results, bubbles: bubbles.results };
+  // 每位作者再带上最近的几篇，网页每次冒气泡时从里面随机挑一篇，新写的挑中的机会大一些
+  const ids = bubbles.results.map(b => b.user_id);
+  const recent = ids.length ? (await env.DB.prepare(
+    `SELECT author_id, id, title, date FROM (
+       SELECT p.author_id, p.id, p.title, p.date,
+         ROW_NUMBER() OVER (PARTITION BY p.author_id ORDER BY p.date DESC, p.id DESC) AS n
+       FROM posts p WHERE ${VISIBLE} AND p.author_id IN (${ids.map(() => '?').join(',')})
+     ) WHERE n <= ?`
+  ).bind(...ids, BUBBLE_POSTS).all()).results : [];
+  const list = bubbles.results.map(({ user_id: id, ...b }) => ({
+    ...b, posts: recent.filter(r => r.author_id === id).map(({ id: postId, title, date }) => ({ id: postId, title, date })),
+  }));
+  return { cells: cells.results, bubbles: list };
 }
 
 export async function lifeRoute(env, key, url, body, user, cf) {
