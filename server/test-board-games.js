@@ -1,4 +1,4 @@
-// 网页新棋（黑白棋、四子连珠、斗兽棋、成语接龙）的规则和联网房间自测：node test-board-games.js
+// 网页新棋（黑白棋、四子连珠、斗兽棋、国际象棋、成语接龙）的规则和联网房间自测：node test-board-games.js
 const fs = require('fs');
 const path = require('path');
 const Othello = require('./rules/othello.js');
@@ -158,6 +158,63 @@ function check(cond, label) {
   lobby.message(e, { t: 'match', game: 'othello' });
   lobby.message(f, { t: 'match', game: 'connect4' });
   check(!f.inbox.some(m => m.t === 'start'), '不同棋种不会配到一起');
+}
+
+// ---------- 国际象棋联网 ----------
+{
+  const Chess = require('./rules/chess.js');
+  const client = (name, id) => ({ name, inbox: [], user: { id, name, ratings: { chess: 1200 } }, send(msg) { this.inbox.push(msg); } });
+  const results = [];
+  const lobby = new Lobby({ onResult: r => results.push(r) });
+  const a = client('a', 1), b = client('b', 2);
+  lobby.connect(a);
+  lobby.connect(b);
+  lobby.message(a, { t: 'match', game: 'chess' });
+  lobby.message(b, { t: 'match', game: 'chess' });
+  const white = [a, b].find(c => c.inbox.some(m => m.t === 'start' && m.color === 'w'));
+  const black = white === a ? b : a;
+  check(!!white && black.inbox.some(m => m.t === 'start' && m.color === 'b' && m.matched && m.opponent.rating === 1200), '国际象棋快速匹配：白方先走，带对手积分');
+  lobby.message(black, { t: 'move', move: 'e7e5' });
+  check(black.inbox.some(m => m.t === 'error' && m.msg === '还没轮到你'), '国际象棋：没轮到不能走');
+  lobby.message(white, { t: 'move', move: { from: [6, 4], to: [3, 4] } });
+  check(white.inbox.some(m => m.t === 'error' && m.msg === '走法不合法'), '国际象棋：兵不能一次走三格');
+  for (const bad of [null, 42, 'zz', { from: 'e2', to: 'e4' }]) lobby.message(white, { t: 'move', move: bad });
+  check(!black.inbox.some(m => m.t === 'move'), '国际象棋：乱发的走法都被拒绝');
+  // 客户端发 { from, to }，服务器广播成 'f2f3' 这种写法；愚人杀，黑方第 4 步将死
+  const moves = [[white, { from: [6, 5], to: [5, 5] }], [black, 'e7e5'], [white, 'g2g4'], [black, { from: [0, 3], to: [4, 7], extra: 1 }]];
+  for (const [who, move] of moves) lobby.message(who, { t: 'move', move });
+  const seen = white.inbox.filter(m => m.t === 'move').map(m => m.move);
+  check(seen.join() === 'f2f3,e7e5,g2g4,d8h4', `国际象棋：走法统一成 UCI 写法广播（${seen.join(' ')}）`);
+  const replay = new Chess.Game();
+  check(seen.every(m => replay.move(m)) && replay.reason === 'mate', '客户端照着广播的走法能复现对局');
+  check(a.inbox.some(m => m.t === 'over' && m.winner === 'b' && m.reason === 'mate'), '服务器判黑方将死获胜');
+  check(results.length === 0, '少于 6 步的对局不计分');
+  // 升变要带上选的棋子
+  const c = client('c', 3), d = client('d', 4);
+  lobby.connect(c);
+  lobby.connect(d);
+  lobby.message(c, { t: 'create', game: 'chess' });
+  lobby.message(d, { t: 'join', room: c.inbox.find(m => m.t === 'created').room, game: 'chess' });
+  const w = [c, d].find(x => x.inbox.some(m => m.t === 'start' && m.color === 'w')), bl = w === c ? d : c;
+  for (const [who, mv] of [[w, 'h2h4'], [bl, 'g7g5'], [w, 'h4g5'], [bl, 'h7h6'], [w, 'g5h6'], [bl, 'f8g7'], [w, 'h6g7'], [bl, 'a7a6']]) lobby.message(who, { t: 'move', move: mv });
+  lobby.message(w, { t: 'move', move: { from: [1, 6], to: [0, 7] } });
+  check(w.inbox.some(m => m.t === 'error'), '国际象棋：升变不选棋子不行');
+  lobby.message(w, { t: 'move', move: { from: [1, 6], to: [0, 7], promo: 'n' } });
+  check(bl.inbox.some(m => m.t === 'move' && m.move === 'g7h8n'), '国际象棋：升变成马，广播 g7h8n');
+  lobby.message(bl, { t: 'resign' });
+  check(w.inbox.some(m => m.t === 'over' && m.winner === 'w' && m.reason === 'resign'), '国际象棋：认输');
+  check(results.length === 0, '好友房间不计分');
+  // 快速匹配下满 6 步后离开，算输并计分
+  const e = client('e', 5), f = client('f', 6);
+  lobby.connect(e);
+  lobby.connect(f);
+  lobby.message(e, { t: 'match', game: 'chess' });
+  lobby.message(f, { t: 'match', game: 'chess' });
+  const we = [e, f].find(x => x.inbox.some(m => m.t === 'start' && m.color === 'w')), be = we === e ? f : e;
+  for (const [who, mv] of [[we, 'e2e4'], [be, 'e7e5'], [we, 'g1f3'], [be, 'b8c6'], [we, 'f1b5'], [be, 'a7a6']]) lobby.message(who, { t: 'move', move: mv });
+  lobby.message(be, { t: 'leave' });
+  check(results.length === 1 && results[0].kind === 'chess' && results[0].reason === 'left'
+    && results[0].winner === (results[0].first === we ? 'first' : 'second'), '国际象棋快速匹配：走满 6 步后离开算输，上报积分');
 }
 
 // ---------- 成语接龙联网 ----------

@@ -2,7 +2,7 @@
 // 服务器保存权威棋局，客户端只有收到服务器确认后才落子，防止作弊。
 //
 // client 是一个带 send(obj) 方法的对象，由外层负责把 obj 序列化后发到 WebSocket。
-// 象棋、五子棋、黑白棋、四子连珠、斗兽棋共用一套房间和匹配逻辑，match / create / join 带 game 字段区分（不带就是象棋）。
+// 象棋、五子棋、黑白棋、四子连珠、斗兽棋、国际象棋、成语接龙共用一套房间和匹配逻辑，match / create / join 带 game 字段区分（不带就是象棋）。
 //
 // 客户端 → 服务器：match {game, variant?} | cancel_match | create {game, variant?} | join {room, game}
 //                  move（象棋 {from, to}，五子棋 {at}，网页上的新棋 {move}）| resign | rematch | leave | ping
@@ -21,6 +21,7 @@ const Othello = require('./rules/othello.js');
 const Connect4 = require('./rules/connect4.js');
 const Jungle = require('./rules/jungle.js');
 const Chengyu = require('./rules/chengyu.js');
+const Chess = require('./rules/chess.js');
 
 // 每种棋：先手方和后手方的颜色、怎么落子、广播给双方的走法内容
 const GAMES = {
@@ -41,6 +42,17 @@ const GAMES = {
   othello: { name: '黑白棋', sides: ['b', 'w'], Game: Othello.Game, play: (game, msg) => game.move(msg.move), payload: msg => ({ move: msg.move }) },
   connect4: { name: '四子连珠', sides: ['r', 'y'], Game: Connect4.Game, play: (game, msg) => game.move(msg.move), payload: msg => ({ move: msg.move }) },
   jungle: { name: '斗兽棋', sides: ['r', 'b'], Game: Jungle.Game, play: (game, msg) => game.move(msg.move), payload: msg => ({ move: msg.move }) },
+  // 国际象棋：客户端发 { from, to, promo }（或 'e2e4' 这种写法），服务器校验后统一转成 'e7e8q' 这种写法广播
+  chess: {
+    name: '国际象棋', sides: ['w', 'b'], Game: Chess.Game,
+    play: (game, msg) => {
+      if (!msg.move || (typeof msg.move !== 'string' && typeof msg.move !== 'object')) return false;
+      if (!game.move(msg.move)) return false;
+      msg.move = Chess.uci(game.lastMove);
+      return true;
+    },
+    payload: msg => ({ move: msg.move }),
+  },
   // 成语接龙：每步限时 turnMs，开局的成语和接法由服务器定，通过 start 的 setup 发给双方。
   // variants 是可选的接法（同字 / 同音 / 同音同调），快速匹配只配同一种接法的人
   chengyu: {

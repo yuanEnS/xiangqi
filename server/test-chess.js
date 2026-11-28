@@ -182,6 +182,16 @@ function rulesTests() {
     check(rank.history[0].san === 'R1a3', '同一列的两只车：写出发的行 R1a3');
     const n = play(new Chess.Game(), 'g1f3 d7d5 b1c3 e7e5 c3d5');
     check(sans(n) === 'Nf3 d5 Nc3 e5 Nxd5', 'Nf3 d5 Nc3 e5 Nxd5');
+    const zh = game => game.history.map(h => h.zh).join(' | ');
+    check(zh(n) === '马 g1→f3 | 兵 d7→d5 | 马 b1→c3 | 兵 e7→e5 | 马 c3→d5 吃兵', `中文棋谱：${zh(n)}`);
+    const fool = play(new Chess.Game(), 'f2f3 e7e5 g2g4 d8h4');
+    check(fool.history[3].zh === '后 d8→h4，将死', '中文棋谱：将死');
+    const castle = play(new Chess.Game('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1'), 'e1g1 e8c8');
+    check(zh(castle) === '王车短易位 | 王车长易位', '中文棋谱：易位');
+    const ep = play(new Chess.Game('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1'), 'e5d6');
+    check(ep.history[0].zh === '兵 e5→d6 吃过路兵', '中文棋谱：吃过路兵');
+    const promo = play(new Chess.Game('1r5k/P7/8/8/8/8/8/K7 w - - 0 1'), 'a7b8q');
+    check(promo.history[0].zh === '兵 a7→b8 吃车，升变为后，将军', `中文棋谱：吃子升变将军（${promo.history[0].zh}）`);
   }
 }
 const PERFT = [
