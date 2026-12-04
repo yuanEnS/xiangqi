@@ -120,6 +120,20 @@ const post = (token, urls, extra = {}) => api('/life/save', {
   await api('/life/delete', { id: one.id }, junior);
   check((await fetch(a.url)).status === 404, '初级会员的文章删了，图片也删了');
 
+  // 导出：高级会员、自己写的才行
+  const mineSenior = await post(plain, [], { draft: false, date: '2026-01-02' });
+  const exported = await api(`/life/export?id=${mineSenior.id}`, undefined, plain);
+  check(exported.status === 200 && exported.post.title === '传图测试' && exported.url.endsWith(`?id=${mineSenior.id}`), '高级会员能导出自己的文章，带网址');
+  check((await api(`/life/post?id=${mineSenior.id}`, undefined, plain)).post.canExport === true, '文章页告诉作者可以导出');
+  check((await api(`/life/post?id=${mineSenior.id}`, undefined, junior)).post.canExport === false, '别人看这篇不能导出');
+  check((await api(`/life/export?id=${mineSenior.id}`, undefined, junior)).status === 404, '不能导出别人的文章');
+  check((await api(`/life/export?id=${mineSenior.id}`)).status === 401, '没登录不能导出');
+  await api('/life/member', { name: juniorName, level: 1 }, admin);
+  const mineJunior = await post(junior, []);
+  check((await api(`/life/export?id=${mineJunior.id}`, undefined, junior)).status === 403, '初级会员不能导出');
+  check((await api(`/life/post?id=${mineJunior.id}`, undefined, junior)).post.canExport === false, '初级会员的文章页没有导出');
+  check((await api(`/life/export?id=${mineJunior.id}`, undefined, admin)).status === 404, '园主也不能导出别人的文章');
+
   // 注销账号：图片全删
   const c = await upload(plain);
   await api('/delete', {}, plain);

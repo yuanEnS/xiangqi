@@ -7,6 +7,7 @@
 //   POST /api/life/save {id?, title, date, tags, body, draft, place, rights, public}
 // 草稿和不公开的文章只有作者自己能看，园主也看不到
 //   POST /api/life/delete {id}
+//   GET  /api/life/export?id=1          高级会员导出自己的文章（PDF、长图），返回文章和网址
 //   POST /api/life/image                传图片，GET /api/life/level 自己的会员等级和每篇能放几张图
 //   GET  /api/life/members、POST /api/life/member {name, level}   园主开通会员（images.js）
 // 评论的接口 /api/life/comments… 在 comments.js
@@ -98,8 +99,25 @@ async function read(env, id, user, admin) {
   ).bind(post.author_id, post.date, post.date, post.id).first();
   const [newer, older] = await Promise.all([neighbour('>', 'ASC'), neighbour('<', 'DESC')]);
   const editable = canEdit(post, user, admin);
+  const exportable = await canExport(env, post, user, admin);
   delete post.author_id;
-  return { post: { ...post, canEdit: editable }, newer, older };
+  return { post: { ...post, canEdit: editable, canExport: exportable }, newer, older };
+}
+
+// 高级会员可以把自己写的文章导出成 PDF 或长图（网页 /life/export/ 排版，这里只把关）
+async function canExport(env, post, user, admin) {
+  return ownPost(post, user, admin) && await memberLevel(env, user, admin) >= 2;
+}
+
+async function exportPost(env, id, user, admin) {
+  const post = await env.DB.prepare(
+    `SELECT p.id, p.title, p.body, p.tags, p.date, p.draft, p.hidden, p.rights, p.author_id,
+       COALESCE(u.name, '${OWNER_NAME}') AS author ${WITH_AUTHOR} WHERE p.id = ?`
+  ).bind(id).first();
+  if (!post || !ownPost(post, user, admin)) throw new ApiError(404, '只能导出自己写的文章');
+  if (!await canExport(env, post, user, admin)) throw new ApiError(403, '高级会员才能导出文章');
+  delete post.author_id;
+  return { post, url: `https://yuanens.com/life/post/?id=${post.id}` };
 }
 
 // 坐标来自 Cloudflare 按网络判断的位置，取整到半度再保存
@@ -241,6 +259,9 @@ export async function lifeRoute(env, key, url, body, user, cf) {
     case 'POST /api/life/delete':
       needWriter();
       return remove(env, body.id, user, admin);
+    case 'GET /api/life/export':
+      needWriter();
+      return exportPost(env, Number(url.searchParams.get('id')), user, admin);
     case 'GET /api/life/level': {
       const level = await memberLevel(env, user, admin);
       return { level, imageLimit: IMAGE_LIMIT[level] };
