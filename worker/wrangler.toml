@@ -29,7 +29,7 @@ bucket_name = "yuanens-images"
 # 邮箱登录要配置 Resend 密钥（不要写在这里）：npx wrangler secret put RESEND_API_KEY
 [vars]
 GOOGLE_CLIENT_ID = "548217929259-s8ufd3gfk6339jtrj3dqi3gprqgvj9h8.apps.googleusercontent.com"
-MAIL_FROM = "游戏园 <noreply@yuanens.com>"
+MAIL_FROM = "Enjoy and Share <noreply@yuanens.com>"
 # 生活园的园主，能管理所有文章：邮箱的 SHA-256，这样公开的代码里看不到邮箱
 LIFE_ADMIN_EMAIL_HASH = "dff0947151d78882a409da914039507fd4064b9d82159cc1e5e63b3c7789e10d"
 

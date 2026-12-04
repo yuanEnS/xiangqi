@@ -186,8 +186,8 @@ async function sendMail(env, email, code) {
     body: JSON.stringify({
       from: env.MAIL_FROM,
       to: email,
-      subject: `游戏园登录验证码：${code}`,
-      text: `你的验证码是 ${code}，10 分钟内有效。\n如果不是你本人操作，忽略这封邮件即可。`,
+      subject: `Enjoy and Share 登录验证码：${code}`,
+      text: `你的验证码是 ${code}，10 分钟内有效。\n用它登录 Enjoy and Share（yuanens.com），生活园、游戏园都用这个账号。\n如果不是你本人操作，忽略这封邮件即可。`,
     }),
   });
   if (!res.ok) {
