@@ -59,11 +59,14 @@ export async function overLimit(env, key, max, windowMs) {
   return row.count > max;
 }
 
+// 新账号的默认昵称：园友 + 6 位数字（全站叫 Enjoy and Share，不再用游戏园时的「棋友」）
+const DEFAULT_NAME = '园友';
+
 async function newUser(env, email) {
   for (let i = 0; i < 5; i++) {
     const row = await env.DB.prepare(
       'INSERT OR IGNORE INTO users (name, email, created_at) VALUES (?, ?, ?) RETURNING id, name, email'
-    ).bind(`棋友${randomInt(100000, 1000000)}`, email, Date.now()).first();
+    ).bind(`${DEFAULT_NAME}${randomInt(100000, 1000000)}`, email, Date.now()).first();
     if (row) return row;
   }
   throw new ApiError(500, '创建账号失败，请重试');

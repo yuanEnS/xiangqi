@@ -50,7 +50,7 @@ async function signIn(email) {
   check(first.counted === 1, '发布占用今天的名额');
   const published = await api(`/life/post?id=${draft.id}`);
   check(published.post.title === '改过的标题' && published.post.canEdit === false, '发布后大家能看，路人不能改');
-  check(/^writer|棋友/.test(published.post.author), '文章带作者昵称');
+  check(/^writer|园友/.test(published.post.author), '文章带作者昵称');
 
   const again = await api('/life/save', { ...post, id: draft2.id }, writer);
   check(again.status === 429, '一天只能发布一篇');
