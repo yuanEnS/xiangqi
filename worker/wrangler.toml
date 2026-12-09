@@ -38,10 +38,19 @@ LIFE_ADMIN_EMAIL_HASH = "dff0947151d78882a409da914039507fd4064b9d82159cc1e5e63b3
 name = "LOBBY"
 class_name = "LobbyObject"
 
+# 动物世界：每个区域一个对象（src/world.js），不存数据，只在内存里跑模拟
+[[durable_objects.bindings]]
+name = "WORLD"
+class_name = "WorldObject"
+
 # 免费套餐只能用 SQLite 存储的 Durable Object
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["LobbyObject"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["WorldObject"]
 
 # 每天 UTC 0 点（北京时间早上 8 点）跑一次：发纪念日、生日的邮件提醒（src/dates.js）
 [triggers]

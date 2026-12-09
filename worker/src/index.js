@@ -8,6 +8,9 @@ import { lifeSitemap, apiRobots } from './seo.js';
 import { searchPage } from './search.js';
 import { litePage } from './lite.js';
 import { serveImage, cleanImages } from './images.js';
+import { WorldObject } from './world.js';
+
+export { WorldObject };
 
 const { Lobby } = lobbyModule;
 
@@ -112,6 +115,12 @@ export default {
     if (url.pathname.startsWith('/life/lite')) return litePage(request, env);
     if (url.pathname === '/sitemap-life.xml') return lifeSitemap(env);
     if (url.pathname === '/robots.txt') return apiRobots();
+    // 动物世界：每个区域一个对象（src/world.js）
+    if (url.pathname === '/animals') {
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('需要 WebSocket', { status: 426 });
+      const region = String(url.searchParams.get('region') || '').slice(0, 12);
+      return env.WORLD.get(env.WORLD.idFromName(region)).fetch(request);
+    }
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('象棋联网服务器运行中', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
