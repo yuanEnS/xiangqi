@@ -11,6 +11,9 @@ for (const name of fs.readdirSync(from).filter(n => n.endsWith('.js'))) {
   fs.copyFileSync(path.join(from, name), path.join(to, name));
   console.log(`已复制 ${name} → ${path.relative(process.cwd(), path.join(to, name))}`);
 }
+// 音效：小游戏和网页游戏共用（网页上是 /games/kit/sound.js）
+fs.copyFileSync(path.join(__dirname, '..', 'minigame', 'js', 'sound.js'), path.join(site, 'games', 'kit', 'sound.js'));
+console.log(`已复制 sound.js → ${path.relative(process.cwd(), path.join(site, 'games', 'kit', 'sound.js'))}`);
 // 农历换算（纪念日、生日）：网页 life/lunar.js 和 Worker 的提醒共用
 fs.copyFileSync(path.join(__dirname, '..', 'server', 'lunar.js'), path.join(site, 'life', 'lunar.js'));
 console.log(`已复制 lunar.js → ${path.relative(process.cwd(), path.join(site, 'life', 'lunar.js'))}`);

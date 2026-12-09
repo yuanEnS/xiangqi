@@ -6,6 +6,20 @@ const { LEVELS, findBestMove } = require('./gomoku-ai.js');
 const Net = require('./net.js');
 const { SERVER_URL } = require('./config.js');
 const ui = require('./ui.js');
+const Sound = require('./sound.js');
+
+// 落子一声；连成五子（或下满）接着放输赢
+function moveWithSound(game, at) {
+  if (!game.move(at)) return false;
+  Sound.play('stone');
+  if (game.winner) endSound(game, 0.3);
+  return true;
+}
+function endSound(game, delay = 0) {
+  if (game.winner === 'draw') Sound.play('draw', { delay });
+  else if (state.mode === 'local' || game.winner === state.myColor) Sound.play('win', { delay });
+  else Sound.play('lose', { delay });
+}
 
 const { W, ctx, contentTop, ACTION_H, settings, saveSettings, theme, text, button, buttonRow, header } = ui;
 const render = ui.render;
@@ -92,12 +106,15 @@ net.onMessage = msg => {
       ui.toast(`${msg.matched ? '匹配成功' : '开局'}！你执${colorName(msg.color)}`);
       break;
     case 'move':
-      state.game.move(msg.at);
+      moveWithSound(state.game, msg.at);
       state.awaitingServer = false;
       state.pending = null;
       break;
     case 'over':
-      if (!state.game.winner) state.game.end(msg.winner, msg.reason);
+      if (!state.game.winner) {
+        state.game.end(msg.winner, msg.reason);
+        endSound(state.game);
+      }
       state.pending = null;
       break;
     case 'rating':
@@ -187,7 +204,7 @@ function maybeAiMove() {
   setTimeout(() => {
     if (token !== state.aiToken) return;
     const m = findBestMove(game.board, game.turn, settings.gomokuLevel);
-    game.move(m.at);
+    moveWithSound(game, m.at);
     state.aiThinking = false;
     state.pending = null;
     render();
@@ -251,11 +268,12 @@ function onBoardTap(r, c) {
   const p = state.pending;
   if (!p || p[0] !== r || p[1] !== c) {
     state.pending = [r, c];
+    Sound.play('select');
   } else if (state.mode === 'online') {
     state.awaitingServer = true;
     net.send({ t: 'move', at: [r, c] });
   } else {
-    game.move([r, c]);
+    moveWithSound(game, [r, c]);
     state.pending = null;
     maybeAiMove();
   }

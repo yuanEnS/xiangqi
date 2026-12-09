@@ -5,6 +5,26 @@ const { LEVELS: BASE_LEVELS, PRO_LEVELS, findBestMove } = require('./ai.js');
 const Net = require('./net.js');
 const { SERVER_URL, ENGINE_URL } = require('./config.js');
 const ui = require('./ui.js');
+const Sound = require('./sound.js');
+
+// 走完一步的声音：将军、吃子、普通落子；一局结束接着放输赢
+function afterMove(game, captured) {
+  if (game.winner) {
+    Sound.play(captured ? 'capture' : 'place');
+    endSound(game, 0.35);
+  } else Sound.play(game.inCheck() ? 'check' : captured ? 'capture' : 'place');
+}
+function endSound(game, delay = 0) {
+  if (game.winner === 'draw') Sound.play('draw', { delay });
+  else if (state.mode === 'local' || game.winner === state.myColor) Sound.play('win', { delay });
+  else Sound.play('lose', { delay });
+}
+function moveWithSound(game, from, to) {
+  const captured = !!game.board[to[0]][to[1]];
+  if (!game.move(from, to)) return false;
+  afterMove(game, captured);
+  return true;
+}
 
 const { W, ctx, contentTop, ACTION_H, settings, saveSettings, theme, text, button, buttonRow, header } = ui;
 const render = ui.render;
@@ -154,12 +174,15 @@ net.onMessage = msg => {
       ui.toast(`${msg.matched ? '匹配成功' : '开局'}！你执${colorName(msg.color)}`);
       break;
     case 'move':
-      state.game.move(msg.from, msg.to);
+      moveWithSound(state.game, msg.from, msg.to);
       state.awaitingServer = false;
       clearSelection();
       break;
     case 'over':
-      if (!state.game.winner) state.game.end(msg.winner, msg.reason);
+      if (!state.game.winner) {
+        state.game.end(msg.winner, msg.reason);
+        endSound(state.game);
+      }
       clearSelection();
       break;
     case 'rating':
@@ -254,7 +277,7 @@ function maybeAiMove() {
   const token = ++state.aiToken;
   render();
   const play = m => {
-    if (m) game.move(m.from, m.to);
+    if (m) moveWithSound(game, m.from, m.to);
     state.aiThinking = false;
     clearSelection();
     render();
@@ -342,13 +365,14 @@ function onBoardTap(r, c) {
   if (sideOf(piece) === game.turn) {
     state.selected = [r, c];
     state.hints = legalMoves(game.board, r, c);
+    Sound.play('select');
   } else if (state.selected && state.hints.some(([hr, hc]) => hr === r && hc === c)) {
     const from = state.selected;
     if (state.mode === 'online') {
       state.awaitingServer = true;
       net.send({ t: 'move', from, to: [r, c] });
     } else {
-      game.move(from, [r, c]);
+      moveWithSound(game, from, [r, c]);
       clearSelection();
       maybeAiMove();
     }

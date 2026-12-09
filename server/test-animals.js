@@ -89,5 +89,19 @@ for (const r of busy) {
   const key = a.lifeKey; w2.removePlayer('a'); ok(a.bot, '断线交给电脑');
   const again = w2.addPlayer('a2', key); ok(again === a && !a.bot, '回来接着当');
 }
+// 玩家在两步之间发的信号，下一次快照里要有
+{
+  const w = new A.World('sav-af');
+  const me = w.addPlayer('p');
+  me.age = me.life * 0.3;
+  w.step();
+  w.snapshot('p');
+  w.input('p', { t: 'signal', key: me.sp.signals[0] });
+  w.step();
+  const snap = w.snapshot('p');
+  ok(snap.sig.some(s => s[0] === me.id), '自己的信号在快照里');
+  w.step();
+  ok(!w.snapshot('p').sig.some(s => s[0] === me.id), '信号只发一次');
+}
 console.log(fails ? `${fails} 项失败` : '全部通过');
 process.exit(fails ? 1 : 0);

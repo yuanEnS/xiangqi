@@ -1,6 +1,7 @@
 // 各个游戏共用的界面：画布、布局、设置、按钮和卡片、主题页、点击分发
 const { THEMES, GLYPHS, getTheme } = require('./themes.js');
 const { fontFamily, useFont, usePieceFont, roundRect } = require('./draw.js');
+const Sound = require('./sound.js');
 
 // 界面用霞鹜文楷，象棋棋子用寒蝉正楷体（都只保留用到的字）
 if (wx.loadFont) {
@@ -415,6 +416,20 @@ function drawThemes() {
     y += 58;
     text('繁体字红黑双方用字都不同，黑白屏上也容易分清', 16, y, 12, ui.muted, { align: 'left' });
     y += 32;
+  }
+
+  text('音效', 16, y + 10, 16, ui.text, { bold: true, align: 'left' });
+  y += 28;
+  {
+    const half = (W - 32 - 10) / 2;
+    const set = on => () => {
+      Sound.setOn(on);
+      if (on) Sound.play('place');
+      render();
+    };
+    button('开', 16, y, half, 40, set(true), !Sound.on);
+    button('关', 16 + half + 10, y, half, 40, set(false), Sound.on);
+    y += 72;
   }
 
   text('选择主题', 16, y, 16, ui.text, { bold: true, align: 'left' });
