@@ -103,5 +103,32 @@ for (const r of busy) {
   w.step();
   ok(!w.snapshot('p').sig.some(s => s[0] === me.id), '信号只发一次');
 }
+// 投胎就是刚出生；哺乳动物和鸟生在妈妈身边，妈妈喂奶
+{
+  let withMom = 0, alone = 0, alive = 0, n = 0;
+  const regionsN = ['sav-af', 'tf-eu', 'sea-as', 'rain-sa', 'tun-na'];
+  for (const r of regionsN) for (let i = 0; i < 8; i++) {
+    const w = new A.World(r);
+    for (let k = 0; k < 50; k++) w.step();
+    const me = w.addPlayer('p' + i);
+    n++;
+    ok(me.age === 0 && w.newborn(me) && w.stage(me) === 'newborn', '刚出生');
+    const snap = w.snapshot('p' + i);
+    ok(snap.me.stage === 'newborn', '快照里是刚出生');
+    if (A.cares(me.sp)) {
+      const mom = w.ents.get(me.mother);
+      ok(mom && mom.sp === me.sp && mom.sex === 1 && w.adult(mom), `${me.sp.name} 有妈妈`);
+      ok(mom && Math.hypot(mom.x - me.x, mom.z - me.z) < 20, '妈妈在身边');
+      ok(snap.me.mother === me.mother, '快照有妈妈');
+      withMom++;
+    } else alone++;
+    // 玩家不动，看三分钟（模拟时间）后还活着没有
+    for (let k = 0; k < 180 / A.TICK; k++) w.step();
+    const s2 = w.snapshot('p' + i);
+    if (!s2.died && w.ents.has(me.id)) alive++;
+  }
+  console.log(`投胎 ${n} 次：有妈妈 ${withMom}，靠自己 ${alone}，站着不动三分钟后还活着 ${alive}`);
+  ok(alive > 0 && alive < n + 1, '新生儿有活有死');
+}
 console.log(fails ? `${fails} 项失败` : '全部通过');
 process.exit(fails ? 1 : 0);
