@@ -6,7 +6,7 @@
 //   POST /api/garden/save {id?, parent?, kind, title, intro, public}   带 parent 是在那块园地里开小园地
 //   POST /api/garden/delete {id}
 //   POST /api/garden/item {garden, id?, title, body, date, lat, lon, done, date_type?, lunar?}
-//        纪念日园地：date_type 是 anniversary 纪念日 / birthday 生日，lunar 为真按农历过（date 是当初那天的阳历）
+//        纪念日园地：date_type 是 anniversary 纪念日 / birthday 生日，lunar 为真按农历过（完整日期存阳历，只记月日存所选历法的 --MM-DD）
 //   POST /api/garden/cycle/day、/cycle/remind     经期记录，见 cycle.js
 //   POST /api/garden/remind {item, days}    给纪念日园地的一条设邮件提醒：days 是提醒日列表，比如 [0, 3, 7]（0 是当天），空的就取消
 //   POST /api/garden/item/delete {id}
@@ -14,6 +14,7 @@
 //   POST /api/garden/answer {id, accept}    受邀的人答应或拒绝
 //   POST /api/garden/remove {id, name?}     主人请人离开；不带 name 是自己退出
 //   GET  /api/garden/geo?q=地名             搜城市或地点，给旅行地图用（转发 OpenStreetMap Nominatim）
+import Lunar from '../../server/lunar.js';
 import { setReminder } from './dates.js';
 import { cycleData, cycleRoute } from './cycle.js';
 import { memberLevel, checkImages, linkImages, dropImages } from './images.js';
@@ -246,7 +247,7 @@ async function saveItem(env, body, user) {
   const title = text(body.title, ITEM_TITLE_MAX, '标题', true);
   const note = text(body.body, garden.kind === 'notes' ? NOTE_BODY_MAX : ITEM_BODY_MAX, '内容');
   const date = String(body.date || '');
-  if (date && !validDate(date)) throw new ApiError(400, '日期不对');
+  if (date && !validDate(date) && !(garden.kind === 'dates' && Lunar.monthDay(date, body.lunar))) throw new ApiError(400, '日期不对');
   if (garden.kind === 'dates' && !date) throw new ApiError(400, '纪念日要填日期');
   let lat = null, lon = null;
   if (garden.kind === 'travel') {

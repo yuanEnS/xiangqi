@@ -45,6 +45,11 @@ if (fs.existsSync(site)) {
 }
 
 // ---------- 接口 ----------
+check(same(Lunar.next({ date: '--01-01' }, '2026-12-31'), { date: '2027-01-01', years: null }), '只记月日跨年');
+check(Lunar.next({ date: '--02-29' }, '2027-02-28').date === '2027-03-01', '无年份的闰日沿用平年规则');
+check(Lunar.next({ date: '--02-29' }, '2028-02-28').date === '2028-02-29', '无年份的闰日遇到闰年');
+check(!Lunar.monthDay('--02-30', false) && !Lunar.monthDay('--01-31', true), '两种历法分别校验');
+
 (async () => {
   const stamp = Date.now();
   const owner = await signIn(`d1${stamp}@test.local`);
@@ -80,10 +85,22 @@ if (fs.existsSync(site)) {
   check(same((await api('/garden/remind', { item: mom.id, days: [1] }, friend)).remind, [1]), '一起写的人给自己设提前 1 天');
   check(same((await api(`/garden/view?id=${G}`, undefined, friend)).items.find(i => i.id === mom.id).remind, [1]), '各看各的提醒');
 
+  const annual = await api('/garden/item', { garden: G, title: '小林', date: '--08-15', lunar: true, date_type: 'birthday' }, owner);
+  const event = await api('/garden/item', { garden: G, title: '相识', date: '--09-25' }, owner);
+  check(annual.id && event.id, '只记农历生日和阳历纪念日');
+  check((await api('/garden/item', { garden: G, title: '无效日期', date: '--04-31' }, owner)).status === 400, '拒绝不存在的月日');
+  for (const id of [annual.id, event.id]) await api('/garden/remind', { item: id, days: [0] }, owner);
   // 跑提醒：2026 年中秋是 9 月 25 日
-  const run = async today => (await (await fetch(`http://${HOST}/api/test/reminders`, {
+  const run = async (today, ids = [mom.id, wedding.id]) => (await (await fetch(`http://${HOST}/api/test/reminders`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ today }),
-  })).json()).sent.filter(s => [mom.id, wedding.id].includes(s.item));
+  })).json()).sent.filter(s => ids.includes(s.item));
+  const notices = await run('2025-10-06', [annual.id]);
+  check(notices.length === 1 && notices[0].subject === '今天是小林的生日', '农历生日提醒不写年龄');
+  const events = await run('2025-09-25', [event.id]);
+  check(events.length === 1 && events[0].subject === '今天是「相识」', '纪念日提醒不写周年数');
+  await api('/garden/item', { garden: G, id: annual.id, title: '小林', date: '2000-09-25', date_type: 'birthday' }, owner);
+  const edited = (await api('/garden/view?id=' + G, undefined, owner)).items.find(i => i.id === annual.id);
+  check(edited.date === '2000-09-25' && Lunar.next(edited, '2026-09-25').years === 26, '补填年份恢复年龄');
   check((await run('2026-09-21')).length === 0, '提前 4 天还不发');
   const first = await run('2026-09-22');
   check(first.length === 1 && first[0].date === '2026-09-25' && first[0].subject === '3 天后是妈妈的 60 岁生日', `提前 3 天发给主人：「${first[0] && first[0].subject}」`);

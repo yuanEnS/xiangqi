@@ -55,7 +55,7 @@ export function reminderMail(row, occurrence, today) {
   const left = Lunar.dayNumber(occurrence.date) - Lunar.dayNumber(today);
   const when = left === 0 ? '今天' : left === 1 ? '明天' : left === 2 ? '后天' : `${left} 天后`;
   const birthday = row.date_type === 'birthday';
-  const lunarText = row.lunar ? `（农历${Lunar.name(Lunar.toLunar(row.date))}）` : '';
+  const lunarText = row.lunar ? `（农历${Lunar.name(Lunar.monthDay(row.date, true) || Lunar.toLunar(row.date))}）` : '';
   let what;
   if (birthday) what = occurrence.years > 0 ? `${row.title}的 ${occurrence.years} 岁生日` : `${row.title}的生日`;
   else what = occurrence.years > 0 ? `「${row.title}」${occurrence.years} 周年` : `「${row.title}」`;
@@ -101,7 +101,7 @@ export async function runReminders(env, today = beijingToday()) {
   for (const rows of groups.values()) {
     if (sent.length >= REMIND_PER_RUN) break;
     const row = rows[0];
-    if (!Lunar.validIso(row.date)) continue;
+    if (!Lunar.validIso(row.date) && !Lunar.monthDay(row.date, row.lunar)) continue;
     const occurrence = Lunar.next({ date: row.date, lunar: !!row.lunar }, today);
     if (!occurrence) continue;
     const left = Lunar.dayNumber(occurrence.date) - Lunar.dayNumber(today);
