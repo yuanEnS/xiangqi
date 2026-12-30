@@ -128,7 +128,7 @@ async function view(env, id, user) {
        WHERE m.garden_id = ? ${insider ? '' : 'AND m.joined = 1'} ORDER BY m.created_at`
     ).bind(root.id).all(),
     env.DB.prepare(
-      `SELECT i.id, i.title, i.body, i.date, i.lat, i.lon, i.done, i.updated_at, i.date_type, i.lunar,
+      `SELECT i.id, i.title, i.body, i.date, i.lat, i.lon, i.done, i.updated_at, i.date_type, i.lunar, i.stop_info,
          COALESCE(u.name, '') AS author, i.author_id = ? AS mine,
          (SELECT group_concat(r.days) FROM date_reminders r WHERE r.item_id = i.id AND r.user_id = ?) AS remind
        FROM garden_items i LEFT JOIN users u ON u.id = i.author_id
@@ -138,7 +138,7 @@ async function view(env, id, user) {
   ]);
   return {
     garden: {
-      id: garden.id, kind: garden.kind, title: garden.title, intro: garden.intro,
+      id: garden.id, kind: garden.kind, title: garden.title, intro: garden.intro, itinerary: JSON.parse(garden.itinerary || "null"),
       public: root.public, owner: garden.owner, role,
       root: root.id, depth: path.length + 1, canNest: garden.kind !== 'cycle' && path.length + 1 < DEPTH_MAX,
       // 开这块小园地的人也能删它
@@ -148,7 +148,7 @@ async function view(env, id, user) {
     members: members.results,
     // 我设的提醒日：[0, 3, 7] 这样，没设是 null
     items: items.results.map(item => ({
-      ...item, remind: item.remind === null || item.remind === undefined ? null : String(item.remind).split(',').map(Number).sort((a, b) => a - b),
+      ...item, stop: JSON.parse(item.stop_info || 'null'), stop_info: undefined, remind: item.remind === null || item.remind === undefined ? null : String(item.remind).split(',').map(Number).sort((a, b) => a - b),
     })),
     children: children.results,
     cycle: await cycleData(env, garden, role),
@@ -260,6 +260,13 @@ async function saveItem(env, body, user) {
     lat = Math.round(lat * scale) / scale;
     lon = Math.round(lon * scale) / scale;
   }
+  let stop = null;
+  if (garden.kind === 'guide' && body.stop) {
+    const {day, order, time = '', duration = '', cost = ''} = body.stop;
+    if (!Number.isInteger(day) || day < 0 || day > 60 || !Number.isInteger(order) || order < 1 || order > 999 ||
+        typeof time !== 'string' || (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) throw new ApiError(400, '请检查行程天数、顺序和时间');
+    stop = JSON.stringify({day, order, time, duration:text(duration,40,'时长'), cost:text(cost,40,'费用')});
+  }
   const done = garden.kind === 'wish' && body.done ? 1 : 0;
   // 纪念日园地：这一条是纪念日还是生日、按不按农历过（农历的 date 存当初那天的阳历日期）
   const dateType = garden.kind === 'dates' && body.date_type === 'birthday' ? 'birthday' : 'anniversary';
@@ -279,17 +286,17 @@ async function saveItem(env, body, user) {
   let row;
   if (body.id) {
     row = await env.DB.prepare(
-      `UPDATE garden_items SET title = ?, body = ?, date = ?, lat = ?, lon = ?, done = ?, date_type = ?, lunar = ?, updated_at = ?
+      `UPDATE garden_items SET title = ?, body = ?, date = ?, lat = ?, lon = ?, done = ?, date_type = ?, lunar = ?, stop_info = COALESCE(?, stop_info), updated_at = ?
        WHERE id = ? AND garden_id = ? RETURNING id`
-    ).bind(title, note, date, lat, lon, done, dateType, lunar, now, body.id, garden.id).first();
+    ).bind(title, note, date, lat, lon, done, dateType, lunar, stop, now, body.id, garden.id).first();
     if (!row) throw new ApiError(404, '这一条不存在');
   } else {
     const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM garden_items WHERE garden_id = ?').bind(garden.id).first();
     if (n >= ITEMS_MAX) throw new ApiError(400, `一块园地最多 ${ITEMS_MAX} 条`);
     row = await env.DB.prepare(
-      `INSERT INTO garden_items (garden_id, author_id, title, body, date, lat, lon, done, date_type, lunar, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
-    ).bind(garden.id, user.id, title, note, date, lat, lon, done, dateType, lunar, now, now).first();
+      `INSERT INTO garden_items (garden_id, author_id, title, body, date, lat, lon, done, date_type, lunar, stop_info, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`
+    ).bind(garden.id, user.id, title, note, date, lat, lon, done, dateType, lunar, stop, now, now).first();
   }
   await linkImages(env, 'item', row.id, note);
   await touch(env, garden.id);
@@ -397,6 +404,39 @@ export async function gardenRoute(env, key, url, body, user) {
   }
   writer();
   switch (key) {
+    case 'POST /api/garden/reorder': {
+      const { garden, role } = await open(env, body.garden, user);
+      needWriter(role);
+      const {ids,day} = body;
+      if (garden.kind !== 'guide' || !Number.isInteger(day) || !Array.isArray(ids) ||
+          !ids.length || ids.length > ITEMS_MAX || !ids.every(Number.isInteger) || new Set(ids).size !== ids.length)
+        throw new ApiError(400, '行程顺序无效');
+      const result = await env.DB.prepare(`
+        WITH positions AS (SELECT value AS id, key+1 AS seq FROM json_each(?1))
+        UPDATE garden_items SET stop_info=json_set(stop_info,'$.order',(SELECT seq FROM positions WHERE id=garden_items.id))
+        WHERE garden_id=?2 AND json_extract(stop_info,'$.day')=?3 AND id IN (SELECT id FROM positions)
+          AND (SELECT count(*) FROM garden_items WHERE garden_id=?2 AND json_extract(stop_info,'$.day')=?3 AND id IN (SELECT id FROM positions))=?4
+      `).bind(JSON.stringify(ids),garden.id,day,ids.length).run();
+      if (result.meta.changes!==ids.length) throw new ApiError(409, '行程已变化，请刷新后重试');
+      return {ok:true};
+    }
+    case 'POST /api/garden/itinerary': {
+      const { garden, role } = await open(env, body.garden, user);
+      needWriter(role);
+      if (garden.kind !== 'guide' || !Array.isArray(body.days) || !body.days.length || body.days.length > 60)
+        throw new ApiError(400, '攻略支持 1 至 60 天');
+      const days = body.days.map(d => {
+        if (!/^#[a-f0-9]{6}$/i.test(d.color)) throw new ApiError(400, '颜色无效');
+        return {name:text(d.name,30,'行程名'), color:d.color};
+      });
+      const city = text(body.city,40,'目的地');
+      let center = null;
+      if (body.center && body.center.length === 2 && Array.isArray(body.center) && body.center.every(Number.isFinite)
+          && Math.abs(body.center[0]) <= 85 && Math.abs(body.center[1]) <= 180) center = body.center;
+      await env.DB.prepare('UPDATE gardens SET itinerary=?, updated_at=? WHERE id=?')
+        .bind(JSON.stringify({city,days,center}),Date.now(),garden.id).run();
+      return {ok:true};
+    }
     case 'GET /api/garden/maps': {
       // 沿用最外层的成员权限和可见性，列出可写的旅行地图（含小园地）。
       const { results } = await env.DB.prepare(`
