@@ -51,6 +51,9 @@ async function signIn(email) {
   check((await api('/garden/item', { garden: wish.id, title: '偷加' }, stranger)).status === 404, '路人不能往私密园地加');
   check((await api('/garden/item', { garden: trip.id, title: '偷加', lat: 1, lon: 1 }, stranger)).status === 403, '路人不能往公开园地加');
   check((await api('/garden/item', { garden: trip.id, title: '京都' }, owner)).status === 400, '旅行要在地图上选地方');
+  const maps = async token => (await api('/garden/maps', undefined, token)).list.map(m => m.id);
+  check((await maps(owner)).includes(trip.id), '可导入自己的地图');
+  check(!(await maps(stranger)).includes(trip.id), '仅能查看的地图不能作为导入目标');
   const kyoto = await api('/garden/item', { garden: trip.id, title: '京都', body: '下雨的寺庙', date: '2025-04-02', lat: 35.0116, lon: 135.7681 }, owner);
   check(kyoto.id > 0, '能加旅行故事');
   check((await api(`/garden/view?id=${trip.id}`)).items[0].lat === 35.01, '坐标取两位小数');
@@ -110,6 +113,13 @@ async function signIn(email) {
   check((await api(`/garden/view?id=${notes.id}`, undefined, owner)).children.some(g => g.id === sub.id), '外层园地列出小园地');
   check(!(await api('/garden/list', undefined, owner)).list.some(g => g.id === sub.id), '小园地不出现在私人园的列表里');
   check((await api(`/garden/view?id=${sub.id}`, undefined, stranger)).status === 404, '外层不公开，小园地路人也看不到');
+  const guide = await api('/garden/save', { kind: 'guide', title: '京都攻略' }, owner);
+  const stop = { garden: guide.id, title: '清水寺', date: '2027-04-03', lat: 34.99486, lon: 135.78504 };
+  check((await api('/garden/item', stop, owner)).id > 0, '攻略保存计划地点');
+  check((await api('/garden/view?id=' + guide.id, undefined, owner)).items[0].lat === stop.lat, '攻略保留景点精度');
+  check((await api('/garden/item', { ...stop, lat: 91 }, owner)).status === 400, '攻略拒绝无效位置');
+  check((await maps(friend)).includes(sub.id), '可选择受邀的小园地地图');
+  await api('/garden/delete', { id: guide.id }, owner);
   const deep = await api('/garden/save', { parent: sub.id, kind: 'dates', title: '第三层' }, owner);
   check(deep.id > 0, '能开第三层');
   check((await api('/garden/save', { parent: deep.id, kind: 'wish', title: '第四层' }, owner)).status === 400, '最多三层');

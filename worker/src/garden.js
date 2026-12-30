@@ -21,7 +21,7 @@ import { memberLevel, checkImages, linkImages, dropImages } from './images.js';
 import { ApiError, overLimit } from './accounts.js';
 import { isAdmin, validDate } from './life.js';
 
-export const KINDS = ['wish', 'travel', 'dates', 'notes', 'cycle']; // cycle 经期记录：只有主人能看，见 cycle.js
+export const KINDS = ['wish', 'travel', 'guide', 'dates', 'notes', 'cycle']; // cycle 经期记录：只有主人能看，见 cycle.js
 const TITLE_MAX = 40;
 const INTRO_MAX = 300;
 const ITEM_TITLE_MAX = 100;
@@ -250,14 +250,15 @@ async function saveItem(env, body, user) {
   if (date && !validDate(date) && !(garden.kind === 'dates' && Lunar.monthDay(date, body.lunar))) throw new ApiError(400, '日期不对');
   if (garden.kind === 'dates' && !date) throw new ApiError(400, '纪念日要填日期');
   let lat = null, lon = null;
-  if (garden.kind === 'travel') {
+  if (garden.kind === 'travel' || garden.kind === 'guide') {
     lat = Number(body.lat);
     lon = Number(body.lon);
     if (body.lat === null || body.lat === undefined || !(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) {
       throw new ApiError(400, '在地图上点一下，选出这个地方');
     }
-    lat = Math.round(lat * 100) / 100;
-    lon = Math.round(lon * 100) / 100;
+    const scale = garden.kind === 'guide' ? 100000 : 100;
+    lat = Math.round(lat * scale) / scale;
+    lon = Math.round(lon * scale) / scale;
   }
   const done = garden.kind === 'wish' && body.done ? 1 : 0;
   // 纪念日园地：这一条是纪念日还是生日、按不按农历过（农历的 date 存当初那天的阳历日期）
@@ -364,12 +365,13 @@ async function geocode(env, url, user) {
     if (cache) await cache.put(target, res.clone());
   }
   const places = await res.json();
+  const scale = url.searchParams.get('guide') === '1' ? 100000 : 100;
   return {
     list: places.map(place => ({
       name: place.name || place.display_name.split(',')[0],
       label: place.display_name,
-      lat: Math.round(Number(place.lat) * 100) / 100,
-      lon: Math.round(Number(place.lon) * 100) / 100,
+      lat: Math.round(Number(place.lat) * scale) / scale,
+      lon: Math.round(Number(place.lon) * scale) / scale,
     })),
   };
 }
@@ -390,6 +392,21 @@ export async function gardenRoute(env, key, url, body, user) {
   }
   writer();
   switch (key) {
+    case 'GET /api/garden/maps': {
+      // 沿用最外层的成员权限和可见性，列出可写的旅行地图（含小园地）。
+      const { results } = await env.DB.prepare(`
+        WITH RECURSIVE destinations(id, kind, path, public, owner, shared) AS (
+          SELECT g.id, g.kind, g.title, g.public, u.name,
+            EXISTS(SELECT 1 FROM garden_members m WHERE m.garden_id=g.id AND m.joined=1)
+          FROM gardens g JOIN users u ON g.owner_id=u.id
+          WHERE g.parent_id IS NULL AND (g.owner_id=?1 OR g.id IN
+            (SELECT garden_id FROM garden_members WHERE user_id=?1 AND joined=1))
+          UNION ALL
+          SELECT g.id, g.kind, d.path || ' / ' || g.title, d.public, d.owner, d.shared
+          FROM gardens g JOIN destinations d ON g.parent_id=d.id
+        ) SELECT * FROM destinations WHERE kind='travel' ORDER BY path`).bind(user.id).all();
+      return { list: results };
+    }
     case 'GET /api/garden/geo':
       return geocode(env, url, user);
     case 'POST /api/garden/save':
