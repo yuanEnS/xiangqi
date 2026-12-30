@@ -267,8 +267,13 @@ async function saveItem(env, body, user) {
   const now = Date.now();
   // 图片张数按保存的人的会员等级算
   const old = body.id
-    ? await env.DB.prepare('SELECT body FROM garden_items WHERE id = ? AND garden_id = ?').bind(body.id, garden.id).first()
+    ? await env.DB.prepare('SELECT body, lat, lon FROM garden_items WHERE id = ? AND garden_id = ?').bind(body.id, garden.id).first()
     : null;
+  // 仅编辑说明时保留导入路线的原始坐标，新选点仍按旅行地图的精度保存。
+  if (garden.kind === 'travel' && old && old.lat === body.lat && old.lon === body.lon) {
+    lat = old.lat;
+    lon = old.lon;
+  }
   checkImages(await memberLevel(env, user, await isAdmin(env, user)), old ? old.body : '', note);
 
   let row;
